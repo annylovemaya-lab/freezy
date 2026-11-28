@@ -1,4 +1,4 @@
-/* Freezy ver. 1.0 — данные: категории, справочник продуктов, рецепты, советы */
+/* Freezy ver. 1.1 — данные: категории, справочник продуктов, рецепты, советы */
 (function (G) {
 'use strict';
 
@@ -283,7 +283,7 @@ var TIPS = [
 
 G.FreezyData = { CATS: CATS, catById: catById, CATALOG: CATALOG, NAMES: NAMES, RECIPES: RECIPES, TIPS: TIPS, norm: norm };
 })(typeof window !== 'undefined' ? window : globalThis);
-/* Freezy ver. 1.0 — логика: сроки, заморозка, меню, покупки, разбор списков */
+/* Freezy ver. 1.1 — логика: сроки, заморозка, меню, покупки, разбор списков */
 (function (G) {
 'use strict';
 var D = G.FreezyData, F = G.Freezy = G.Freezy || {};
@@ -379,7 +379,7 @@ F.defaultState = function () {
     shelves: F.defaultShelves(), lastDigest: '', seen: {},
     settings: {
       theme: 'auto', warn: {}, warnFreezer: 14, stop: [], equipment: F.EQUIPMENT.slice(), horizon: 7, meals: ['b', 'l', 'd'],
-      autoSync: false, gh: { repo: '', token: '', path: 'freezy-data.json' }, ai: { key: '', model: 'claude-haiku-5-5' }, notify: false
+      autoSync: false, gh: { repo: '', token: '', path: 'freezy-data.json' }, ai: { key: '', model: '' }, notify: false
     }
   };
 };
@@ -387,6 +387,7 @@ F.migrate = function (S) {
   var d = F.defaultState();
   Object.keys(d).forEach(function (k) { if (S[k] === undefined) S[k] = d[k]; });
   Object.keys(d.settings).forEach(function (k) { if (S.settings[k] === undefined) S.settings[k] = d.settings[k]; });
+  if (/claude/i.test(S.settings.ai.model || '')) S.settings.ai.model = '';
   ['fridge', 'freezer', 'pantry'].forEach(function (p) { if (!S.shelves[p] || !S.shelves[p].length) S.shelves[p] = d.shelves[p]; });
   return S;
 };
@@ -722,7 +723,7 @@ F.exportData = function (S) {
   var c = JSON.parse(JSON.stringify(S));
   c.settings.gh = { repo: c.settings.gh.repo, token: '', path: c.settings.gh.path };
   c.settings.ai = { key: '', model: c.settings.ai.model };
-  c.exportedAt = new Date().toISOString(); c.app = 'Freezy 1.0';
+  c.exportedAt = new Date().toISOString(); c.app = 'Freezy 1.1';
   return JSON.stringify(c);
 };
 F.importData = function (S, json) {
@@ -745,10 +746,10 @@ F.ics = function (S) {
   L.push('END:VCALENDAR'); return L.join('\r\n');
 };
 })(typeof window !== 'undefined' ? window : globalThis);
-/* Freezy ver. 1.0 — интерфейс, часть 1: каркас и основные экраны */
+/* Freezy ver. 1.1 — интерфейс, часть 1: каркас и основные экраны */
 (function () {
 'use strict';
-var F = window.Freezy, D = window.FreezyData, VERSION = '1.0';
+var F = window.Freezy, D = window.FreezyData, VERSION = '1.1';
 var KEY = 'freezy.v1', S;
 try { S = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (err) { S = null; }
 S = F.migrate(S || F.defaultState());
@@ -1025,7 +1026,7 @@ function viewMore() {
 }
 
 
-/* ===== Freezy ver. 1.0 — интерфейс, часть 2: листы и формы ===== */
+/* ===== Freezy ver. 1.1 — интерфейс, часть 2: листы и формы ===== */
 document.addEventListener('click', function (ev) {
   if (Date.now() < suppress) { ev.preventDefault(); ev.stopPropagation(); return; }
   var el = ev.target.closest('[data-a]'); if (!el) return;
@@ -1388,7 +1389,7 @@ function openAlternatives() {
     var miss = x.info.missing.length;
     return '<div class="alt">' + tile(x.r, 'sm') + '<span class="slot-main"><b>' + e(x.r.name) + '</b><small class="' + (miss ? 'warn' : '') + '">' + x.r.time + ' мин · ' + (miss ? 'не хватает ' + miss : 'всё есть') + '</small></span><button class="btn sm primary" data-a="pickAlt" data-rid="' + e(x.r.id) + '">Выбрать</button></div>';
   }).join('') : '<p class="empty">Подходящие варианты закончились.</p>';
-  h += '</div><div class="btns wrap">' + (c.length ? '<button class="btn soft sm" data-a="moreAlt">Ещё варианты</button>' : '') + (S.settings.ai.key ? '<button class="btn soft sm" data-a="askAI">Спросить ИИ</button>' : '') + '<button class="btn ghost sm" data-a="skipSlot">Пропустить приём пищи</button><button class="btn ghost sm" data-a="closeSheet">Закрыть</button></div>';
+  h += '</div><div class="btns wrap">' + (c.length ? '<button class="btn soft sm" data-a="moreAlt">Ещё варианты</button>' : '') + '<button class="btn soft sm" data-a="askAI">Спросить ИИ, бесплатно</button>' + '<button class="btn ghost sm" data-a="skipSlot">Пропустить приём пищи</button><button class="btn ghost sm" data-a="closeSheet">Закрыть</button></div>';
   sheet(h, { cls: 'tall' });
 }
 A.moreAlt = openAlternatives;
@@ -1399,17 +1400,37 @@ A.pickAI = function (el) {
   var r = alt.ai[+el.dataset.i]; S.recipes.push(r); S.menu[alt.date][alt.meal] = { rid: r.id, status: 'accepted' }; commit(); closeSheet(); toast('Блюдо добавлено в «Мои рецепты» и согласовано');
 };
 A.skipSlot = function () { S.menu[alt.date][alt.meal] = { rid: null, status: 'skipped' }; commit(); closeSheet(); };
+function geminiModel(key) {
+  var st = S.settings.ai; if (st.model) return Promise.resolve(st.model);
+  return fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { headers: { 'x-goog-api-key': key } })
+    .then(function (r) { return r.json().then(function (j) { if (!r.ok) { var er = new Error((j.error && j.error.message) || r.status); er.status = r.status; throw er; } return j; }); })
+    .then(function (j) {
+      var ver = function (n) { var m = /gemini-(\d+(?:\.\d+)?)/.exec(n); return m ? parseFloat(m[1]) : 0; };
+      var c = (j.models || []).filter(function (m) { return /gemini/.test(m.name) && /flash/.test(m.name) && !/image|tts|live|audio|embed|thinking|robot|computer/.test(m.name) && (m.supportedGenerationMethods || []).indexOf('generateContent') > -1; });
+      c.sort(function (a, b) { return (/lite/.test(a.name) - /lite/.test(b.name)) || (/preview|exp/.test(a.name) - /preview|exp/.test(b.name)) || (ver(b.name) - ver(a.name)); });
+      st.model = c.length ? c[0].name.replace('models/', '') : 'gemini-flash-latest'; save(); return st.model;
+    });
+}
+A.goAISettings = function () { closeSheet(); openPage('settings'); };
 A.askAI = function () {
+  var key = S.settings.ai.key;
+  if (!key) {
+    sheet('<h2>Умный подбор уже работает бесплатно</h2><p class="muted">Встроенный подбор не требует интернета и ключей: нажмите «Ещё варианты», и программа предложит блюда из ваших продуктов с учётом сроков.</p><p class="muted">Если хотите ещё и ИИ, можно подключить бесплатный ключ Google Gemini. Он выдаётся без банковской карты и занимает пару минут.</p><div class="btns"><button class="btn primary" data-a="goAISettings">Как подключить ИИ</button><button class="btn ghost" data-a="back2alt">Назад к заменам</button></div>');
+    return;
+  }
   sheet('<h2>Спрашиваю ИИ…</h2><p class="muted">Это занимает несколько секунд. Нужен интернет.</p>');
   var t = F.today(), have = F.sorted(S, S.items).slice(0, 60).map(function (it) { var st = F.status(S, it, t); return it.name + ' ' + qtyStr(it) + (st.kind === 'none' ? '' : ' (' + st.label.toLowerCase() + (it.place === 'freezer' ? ', морозилка' : '') + ')'); }).join('; ');
   var wd = F.dow(alt.date), weekday = wd >= 1 && wd <= 5, limit = alt.meal === 'b' ? (weekday ? 20 : 60) : (weekday ? 35 : 100);
   var prompt = 'Предложи 3 простых блюда на ' + F.MEALS[alt.meal].toLowerCase() + ' на одного человека. Время приготовления не больше ' + limit + ' минут. Техника: ' + S.settings.equipment.join(', ') + '. ' +
     'Сначала используй продукты, у которых скоро заканчивается срок. Продукты в наличии: ' + (have || 'ничего нет') + '. Стоп-список (не использовать): ' + (S.settings.stop.join(', ') || 'нет') + '. ' +
-    'Ответь только JSON-массивом без пояснений вида [{"name":"...","time":15,"ing":[{"name":"...","amount":100,"unit":"г"}],"steps":["..."]}]. Единицы: шт, г, кг, мл, л.';
-  fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': S.settings.ai.key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' }, body: JSON.stringify({ model: S.settings.ai.model || 'claude-haiku-5-5', max_tokens: 1800, messages: [{ role: 'user', content: prompt }] }) })
-    .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error((j.error && j.error.message) || r.status); return j; }); })
+    'Ответь только JSON-массивом без пояснений вида [{"name":"...","time":15,"ing":[{"name":"...","amount":100,"unit":"г"}],"steps":["..."]}]. Единицы: шт, г, кг, мл, л. Пиши по-русски.';
+  function call(model) {
+    return fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.8, responseMimeType: 'application/json' } }) })
+      .then(function (r) { return r.json().then(function (j) { if (!r.ok) { var er = new Error((j.error && j.error.message) || r.status); er.status = r.status; throw er; } return j; }); });
+  }
+  geminiModel(key).then(call).catch(function (err) { if (err.status === 404) { S.settings.ai.model = ''; return geminiModel(key).then(call); } throw err; })
     .then(function (j) {
-      var txt = (j.content || []).map(function (c) { return c.text || ''; }).join(''), m = /\[[\s\S]*\]/.exec(txt); if (!m) throw new Error('пустой ответ');
+      var parts = (j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts) || [], txt = parts.map(function (p) { return p.text || ''; }).join(''), m = /\[[\s\S]*\]/.exec(txt); if (!m) throw new Error('ИИ вернул пустой ответ');
       var arr = JSON.parse(m[0]).slice(0, 3);
       alt.ai = arr.map(function (d) {
         return { id: 'ai' + F.uid(), name: String(d.name).slice(0, 80), ic: '✨', meals: alt.meal, time: +d.time || 30, eq: [], steps: (d.steps || []).map(String).slice(0, 12), ai: true,
@@ -1417,7 +1438,10 @@ A.askAI = function () {
       });
       sheet('<h2>Варианты от ИИ</h2><div class="alts">' + alt.ai.map(function (r, i) { return '<div class="alt">' + tile(r, 'sm') + '<span class="slot-main"><b>' + e(r.name) + '</b><small>' + r.time + ' мин · ' + r.ing.length + ' ингр.</small></span><button class="btn sm primary" data-a="pickAI" data-i="' + i + '">Выбрать</button></div>'; }).join('') + '</div><div class="btns"><button class="btn ghost" data-a="back2alt">Назад к заменам</button></div>', { cls: 'tall' });
     })
-    .catch(function (err) { sheet('<h2>ИИ недоступен</h2><p class="muted">' + e(String(err.message || err)) + '. Проверьте интернет и ключ в настройках.</p><div class="btns"><button class="btn primary" data-a="back2alt">Назад к заменам</button></div>'); });
+    .catch(function (err) {
+      var msg = err.status === 429 ? 'Бесплатный лимит ИИ на сейчас исчерпан. Попробуйте позже или воспользуйтесь встроенным подбором.' : (err.status === 400 || err.status === 403) ? 'Ключ не подошёл. Проверьте, что он скопирован целиком (Настройки → Умный подбор).' : String(err.message === 'Failed to fetch' ? 'Нет подключения к интернету.' : err.message || err);
+      sheet('<h2>ИИ сейчас недоступен</h2><p class="muted">' + e(msg) + '</p><div class="btns"><button class="btn primary" data-a="back2alt">Назад к заменам</button></div>');
+    });
 };
 A.back2alt = function () { alt.shown = alt.shown.slice(0, Math.max(0, alt.shown.length - 5)); openAlternatives(); };
 
@@ -1458,7 +1482,7 @@ A.shopToFridge = function () {
   openBulk(done.map(function (x) { return { name: x.name, qty: x.qty, unit: x.unit }; }), { onDone: function () { S.shopping = S.shopping.filter(function (x) { return !x.done; }); } });
 };
 
-/* ===== Freezy ver. 1.0 — интерфейс, часть 3: страницы, синхронизация, запуск ===== */
+/* ===== Freezy ver. 1.1 — интерфейс, часть 3: страницы, синхронизация, запуск ===== */
 function updateBadge() {
   try {
     if (!navigator.setAppBadge || !S.settings.notify || !('Notification' in window) || Notification.permission !== 'granted') return;
@@ -1488,7 +1512,7 @@ function pageSettings() {
     '<p class="muted">Приёмы пищи</p><div class="checks">' + F.MEAL_ORDER.map(function (m) { return '<label class="check-chip"><input type="checkbox" data-meal="' + m + '"' + (st.meals.indexOf(m) > -1 ? ' checked' : '') + '><span>' + F.MEALS[m] + '</span></label>'; }).join('') + '</div>' +
     '<p class="muted">Техника на кухне</p><div class="checks">' + F.EQUIPMENT.map(function (q) { return '<label class="check-chip"><input type="checkbox" data-eq="' + q + '"' + (st.equipment.indexOf(q) > -1 ? ' checked' : '') + '><span>' + q + '</span></label>'; }).join('') + '</div></section>';
   h += '<section class="card"><h3>Напоминания</h3><p class="muted">На iPhone уведомления приходят, только когда Freezy открыт или недавно была открыта. Чтобы напоминания приходили точно в срок, добавьте сроки в Календарь.</p><div class="btns wrap"><button class="btn soft sm" data-a="notifyOn">' + (st.notify ? 'Уведомления включены' : 'Включить уведомления') + '</button><button class="btn soft sm" data-a="icsExport">Сроки в Календарь</button></div></section>';
-  h += '<section class="card"><h3>Подбор блюд через ИИ</h3><p class="muted">По желанию. Вставьте ключ Claude API, и в окне замены блюда появится кнопка «Спросить ИИ». Ключ хранится только на этом телефоне и не попадает в копии.</p><div class="f"><label for="ai-key">Ключ API</label><input id="ai-key" type="password" autocomplete="off" value="' + e(st.ai.key) + '" placeholder="sk-ant-…"></div></section>';
+  h += '<section class="card"><h3>Умный подбор блюд</h3><p class="muted">Встроенный подбор работает всегда: бесплатно, без интернета и без ключей. Он сам ставит вперёд продукты с истекающим сроком и из морозилки.</p><details><summary>Подключить ещё и ИИ (бесплатно)</summary><ol class="mini-steps"><li>Откройте <b>aistudio.google.com</b> и войдите аккаунтом Google.</li><li>Нажмите <b>Get API key</b>, затем <b>Create API key</b>. Банковская карта не нужна.</li><li>Скопируйте ключ и вставьте в поле ниже.</li></ol><div class="f"><label for="ai-key">Бесплатный ключ Google Gemini</label><input id="ai-key" type="password" autocomplete="off" autocapitalize="off" value="' + e(st.ai.key) + '" placeholder="AIza…"></div><p class="muted small">Бесплатный уровень имеет дневной лимит запросов. Google может использовать запросы бесплатного уровня для улучшения своих сервисов, поэтому в запрос уходят только названия продуктов и сроки. Ключ хранится на телефоне и не попадает в копии.</p></details></section>';
   h += '<section class="card"><h3>Данные</h3><div class="btns wrap"><button class="btn danger-soft sm" data-a="wipe">Стереть все данные</button></div></section>';
   var root = page('Настройки', h, { name: 'settings' });
   function drawStop() {
@@ -1504,7 +1528,7 @@ function pageSettings() {
     if (t.dataset.warn) { var n = Math.max(0, Math.min(365, parseInt(t.value, 10) || 0)); if (t.dataset.warn === 'freezer') st.warnFreezer = n; else st.warn[t.dataset.warn] = n; save(); }
     if (t.dataset.meal) { st.meals = F.MEAL_ORDER.filter(function (m) { return $('[data-meal="' + m + '"]', root).checked; }); if (!st.meals.length) { st.meals = [t.dataset.meal]; t.checked = true; } F.ensureMenu(S, true); save(); }
     if (t.dataset.eq) { st.equipment = F.EQUIPMENT.filter(function (q) { return $('[data-eq="' + q + '"]', root).checked; }); F.ensureMenu(S, true); save(); }
-    if (t.id === 'ai-key') { st.ai.key = t.value.trim(); save(); toast(st.ai.key ? 'Ключ сохранён на этом телефоне' : 'Ключ удалён'); }
+    if (t.id === 'ai-key') { st.ai.key = t.value.trim(); st.ai.model = ''; save(); toast(st.ai.key ? 'Ключ сохранён на этом телефоне' : 'Ключ удалён'); }
   });
 }
 A.stopDel = function (el) { S.settings.stop.splice(+el.dataset.i, 1); F.ensureMenu(S, true); save(); pageSettings(); };

@@ -1,5 +1,5 @@
-/* Freezy ver. 1.0 — офлайн-работа */
-var V = 'freezy-1.0.0';
+/* Freezy ver. 1.1 — офлайн-работа */
+var V = 'freezy-1.1.0';
 var SHELL = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', function (e) { e.waitUntil(caches.open(V).then(function (c) { return c.addAll(SHELL); }).then(function () { return self.skipWaiting(); })); });
 self.addEventListener('activate', function (e) {
