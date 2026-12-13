@@ -1,22 +1,6 @@
-/* Freezy ver. 1.1 — офлайн-работа */
-var V = 'freezy-1.1.0';
-var SHELL = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
-self.addEventListener('install', function (e) { e.waitUntil(caches.open(V).then(function (c) { return c.addAll(SHELL); }).then(function () { return self.skipWaiting(); })); });
-self.addEventListener('activate', function (e) {
-  e.waitUntil(caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return k !== V; }).map(function (k) { return caches.delete(k); })); }).then(function () { return self.clients.claim(); }));
-});
-self.addEventListener('fetch', function (e) {
-  var req = e.request, url = new URL(req.url);
-  if (req.method !== 'GET') return;
-  var own = url.origin === self.location.origin;
-  var runtime = /fonts\.(googleapis|gstatic)\.com|cdnjs\.cloudflare\.com/.test(url.host);
-  if (!own && !runtime) return;           // API GitHub, Claude, Open Food Facts не кэшируем
-  e.respondWith(caches.match(req, { ignoreSearch: true }).then(function (hit) {
-    var net = fetch(req).then(function (res) {
-      if (res && (res.ok || res.type === 'opaque')) { var copy = res.clone(); caches.open(V).then(function (c) { c.put(req, copy); }); }
-      return res;
-    }).catch(function () { return hit || (req.mode === 'navigate' ? caches.match('index.html') : undefined); });
-    return hit || net;
-  }));
-});
-self.addEventListener('notificationclick', function (e) { e.notification.close(); e.waitUntil(self.clients.openWindow('./')); });
+const C="hvostik-1.7";const A=["./","index.html","shop.html","app.js","fx.js","fx.css","data.js","icon.svg","icon-180.png"];
+self.addEventListener("install",e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(A)));self.skipWaiting()});
+self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))));self.clients.claim()});
+self.addEventListener("fetch",e=>{if(e.request.method!=="GET")return;e.respondWith(fetch(e.request).then(r=>{if(r.ok&&new URL(e.request.url).origin===location.origin){const c=r.clone();caches.open(C).then(x=>x.put(e.request,c))}return r}).catch(()=>caches.match(e.request)))});
+self.addEventListener("push",e=>{let d={};try{d=e.data?e.data.json():{}}catch(x){}e.waitUntil(self.registration.showNotification(d.title||"Хвостик",{body:d.body||"",icon:"icon-180.png",badge:"icon-180.png",tag:d.tag||undefined,data:{u:"./"}}))});
+self.addEventListener("notificationclick",e=>{e.notification.close();e.waitUntil(self.clients.matchAll({type:"window",includeUncontrolled:true}).then(l=>{for(const c of l){if("focus" in c)return c.focus()}return self.clients.openWindow("./")}))});

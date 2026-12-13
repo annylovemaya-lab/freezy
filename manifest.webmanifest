@@ -1,16 +1,1 @@
-{
-  "name": "Freezy",
-  "short_name": "Freezy",
-  "description": "Холодильник: продукты, сроки годности и меню",
-  "start_url": "./",
-  "scope": "./",
-  "display": "standalone",
-  "orientation": "portrait",
-  "lang": "ru",
-  "background_color": "#f4f7ee",
-  "theme_color": "#f4f7ee",
-  "icons": [
-    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
-    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
-  ]
-}
+{"name":"Хвостик","short_name":"Хвостик","lang":"ru","start_url":"./","display":"standalone","background_color":"#F3EFE3","theme_color":"#F3EFE3","icons":[{"src":"icon-180.png","sizes":"180x180","type":"image/png"},{"src":"icon.svg","sizes":"any","type":"image/svg+xml"}]}
